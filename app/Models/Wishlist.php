@@ -17,10 +17,7 @@ class Wishlist extends Model
     /**
      * Get the user who saved the listing.
      */
-    public function user()
-    {
-        return $this->belongsTo(User::class);
-    }
+
 
     /**
      * Get the listing that was saved.

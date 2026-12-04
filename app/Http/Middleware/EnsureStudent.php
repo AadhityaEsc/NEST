@@ -8,15 +8,17 @@ use Symfony\Component\HttpFoundation\Response;
 
 class EnsureStudent
 {
-    public function handle(Request $request, Closure $next): Response
-    {
-        $user = $request->user();
+    public function handle(
+        Request $request,
+        Closure $next
+    ): Response {
+        if (!$request->user()) {
+            abort(401, 'Authentication required.');
+        }
 
-        abort_unless(
-            $user && $user->role === 'student' && $user->university_id,
-            403,
-            'NEST is available only to registered university students.'
-        );
+        if ($request->user()->role !== 'student') {
+            abort(403, 'NEST is exclusively available to students.');
+        }
 
         return $next($request);
     }

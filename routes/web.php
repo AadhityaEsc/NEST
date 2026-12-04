@@ -19,7 +19,7 @@ Route::get('/', function () {
     ]);
 });
 
-Route::middleware(['auth', 'verified', EnsureStudent::class])->group(function () {
+Route::middleware(['auth', 'verified',   EnsureStudent::class])->group(function () {
     Route::get('/dashboard', function () {
         $user = request()->user();
         return Inertia::render('Dashboard', [

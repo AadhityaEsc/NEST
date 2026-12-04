@@ -3,14 +3,13 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use App\Models\University;
 use App\Models\User;
+use App\Models\University;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rules;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -20,39 +19,43 @@ class RegisteredUserController extends Controller
 {
     public function create(): Response
     {
+        $universities = University::orderBy('name')->get();
+
         return Inertia::render('Auth/Register', [
-            'universities' => University::orderBy('name')
-                ->get(['id', 'name', 'email_domain']),
+            'universities' => $universities,
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
+        // Validate student registration details
+        $request->validate([
             'name' => [
                 'required',
                 'string',
                 'max:255',
             ],
+
             'email' => [
                 'required',
                 'string',
                 'lowercase',
                 'email',
                 'max:255',
-                'unique:users,email',
+                'unique:' . User::class,
             ],
+
             'university_id' => [
                 'required',
                 'integer',
                 'exists:universities,id',
             ],
-            'phone_number' => [
-                'nullable',
-                'string',
-                'max:20',
-                'unique:users,phone_number',
+
+            'role' => [
+                'sometimes',
+                'in:student',
             ],
+
             'password' => [
                 'required',
                 'confirmed',
@@ -60,43 +63,47 @@ class RegisteredUserController extends Controller
             ],
         ]);
 
+        // Retrieve the selected university
         $university = University::findOrFail(
-            $validated['university_id']
+            $request->university_id
         );
 
-        $emailDomain = Str::lower(
-            Str::afterLast($validated['email'], '@')
+        // Extract the student's email domain
+        $emailDomain = strtolower(
+            substr(strrchr($request->email, '@'), 1)
         );
 
-        if (
-            $emailDomain !== Str::lower(
-                ltrim($university->email_domain, '@')
-            )
-        ) {
+        // Retrieve the approved domain from the database
+        $universityDomain = strtolower(
+            ltrim(trim($university->email_domain), '@')
+        );
+
+        // Verify that the email matches the selected university
+        if ($emailDomain !== $universityDomain) {
             throw ValidationException::withMessages([
-                'email' => 'Use the email address issued by your selected university.',
+                'email' => "Please use your university email address ending in @{$universityDomain}.",
             ]);
         }
 
+        // Create a student account only
         $user = User::create([
-            'name' => $validated['name'],
-            'email' => Str::lower($validated['email']),
-            'phone_number' =>
-            $validated['phone_number'] ?? null,
-            'university_id' => $university->id,
+            'name' => $request->name,
+            'email' => $request->email,
+            'phone_number' => null,
             'role' => 'student',
-            'password' => Hash::make(
-                $validated['password']
-            ),
+            'university_id' => $university->id,
+            'password' => Hash::make($request->password),
             'last_app_opened_at' => now(),
         ]);
 
+        // Trigger Laravel registration event
         event(new Registered($user));
 
+        // Authenticate the registered student
         Auth::login($user);
 
-        $request->session()->regenerate();
-
-        return redirect()->route('dashboard');
+        return redirect(
+            route('dashboard', absolute: false)
+        );
     }
 }
